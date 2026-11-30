@@ -45,7 +45,8 @@ two-stage fix cut its energy error from 72% to 13.5%.
 ├── tests/
 │   ├── conftest.py
 │   ├── test_disaggregate.py   # feature engineering, train/test split, event detection
-│   └── test_evaluate.py       # per-appliance metrics (MAE/RMSE/energy error)
+│   ├── test_evaluate.py       # per-appliance metrics (MAE/RMSE/energy error)
+│   └── test_generate_data.py  # synthetic data schema + appliance physics
 ├── requirements.txt
 └── README.md
 ```
@@ -61,9 +62,10 @@ python src/evaluate.py        # metrics + figures/sample_day.png
 
 ## Tests and CI
 ```bash
-python -m pytest tests/ -q   # 21 tests: feature engineering, train/test
-                             # split, washer event detection, and the
-                             # per-appliance metrics in evaluate.py
+python -m pytest tests/ -q   # 34 tests: feature engineering, train/test
+                             # split, washer event detection, the
+                             # per-appliance metrics in evaluate.py, and
+                             # the synthetic-data checks in generate_data.py
 ```
 GitHub Actions runs the same suite on every push and pull request
 (Python 3.11).
