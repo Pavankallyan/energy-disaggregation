@@ -22,6 +22,16 @@ telemetry of the IoT devices I used to test.
    balanced on/off classifier plus the typical running power. Two-stage
    modeling for rare events is standard practice in the NILM literature.
 
+```mermaid
+flowchart LR
+    A[src/generate_data.py<br/>14 days, 1-min, 4 appliances + base] --> B[data/energy.csv]
+    B --> C[src/disaggregate.py<br/>features + per-appliance models<br/>washer: event detection]
+    C --> D[data/predictions.csv]
+    D --> E[src/evaluate.py<br/>MAE / RMSE / energy error + plot]
+    B --> F[src/energy.py<br/>kWh, shares, residual, peak]
+    F --> G[examples/energy_report.py]
+```
+
 ## Results (last 4 days held out)
 | Appliance | MAE (W) | Baseline MAE (W) | Energy error |
 |---|---|---|---|
@@ -41,12 +51,17 @@ two-stage fix cut its energy error from 72% to 13.5%.
 ├── src/
 │   ├── generate_data.py   # synthetic meter + appliance ground truth
 │   ├── disaggregate.py    # per-appliance models (regression + washer event detection)
-│   └── evaluate.py        # metrics vs baseline + sample-day plot
+│   ├── evaluate.py        # metrics vs baseline + sample-day plot
+│   └── energy.py          # kWh accounting, appliance shares, residual
 ├── tests/
 │   ├── conftest.py
 │   ├── test_disaggregate.py   # feature engineering, train/test split, event detection
 │   ├── test_evaluate.py       # per-appliance metrics (MAE/RMSE/energy error)
-│   └── test_generate_data.py  # synthetic data schema + appliance physics
+│   ├── test_generate_data.py  # synthetic data schema + appliance physics
+│   └── test_energy.py     # kWh conversion, shares, residual, daily totals
+├── examples/
+│   └── energy_report.py   # kWh by appliance, residual, peak demand
+├── Makefile               # setup/generate/disaggregate/evaluate/report/test
 ├── requirements.txt
 └── README.md
 ```
@@ -60,12 +75,33 @@ python src/disaggregate.py    # data/predictions.csv
 python src/evaluate.py        # metrics + figures/sample_day.png
 ```
 
+## Examples
+```bash
+python examples/energy_report.py   # or: make report
+```
+Over the 14 committed days the aggregate is 345.8 kWh. HVAC dominates
+(280.79 kWh, 88.0% of the modeled appliances), then fridge (29.40 kWh),
+TV (4.93 kWh) and washer (3.80 kWh). The unexplained residual averages
+79.9 W, recovering the ~80 W always-on base load the generator put in,
+and peak demand is 3,419 W (2026-03-13 15:00).
+
+## Make shortcuts
+```bash
+make setup         # pip install -r requirements.txt
+make generate      # regenerate data/energy.csv
+make disaggregate  # data/predictions.csv
+make evaluate      # metrics + figures/sample_day.png
+make report        # energy report example
+make test          # pytest suite
+```
+
 ## Tests and CI
 ```bash
-python -m pytest tests/ -q   # 34 tests: feature engineering, train/test
+python -m pytest tests/ -q   # 46 tests: feature engineering, train/test
                              # split, washer event detection, the
-                             # per-appliance metrics in evaluate.py, and
-                             # the synthetic-data checks in generate_data.py
+                             # per-appliance metrics in evaluate.py, the
+                             # synthetic-data checks in generate_data.py,
+                             # and the kWh accounting in energy.py
 ```
 GitHub Actions runs the same suite on every push and pull request
 (Python 3.11).
@@ -82,3 +118,25 @@ GitHub Actions runs the same suite on every push and pull request
 - **Synthetic but principled:** the appliance signatures (duty cycles, setpoint
   hysteresis, spin spikes) mirror real load profiles, so the modeling lessons
   transfer to real meter data.
+
+## FAQ / troubleshooting
+- **Why is the washer's energy error so much worse than the others?**
+  It runs about 1% of the time in 45-minute blocks, so a per-minute
+  regressor mostly learns to predict near zero (72% energy error). The
+  two-stage fix (on/off classifier + typical running power) cuts that
+  to 13.5%, but exact block boundaries are still hard to call.
+- **The appliance shares do not add up against the aggregate. Why?**
+  `share_of_appliances` in `src/energy.py` is each appliance's fraction
+  of the four modeled appliances, not of the meter total. The meter
+  also carries the ~80 W base load, which shows up as the residual
+  (mean 79.9 W, 26.9 kWh over the 14 days).
+- **`data/` is git-ignored but the CSVs are in the repo?**
+  The committed `data/energy.csv` and `data/predictions.csv` are the
+  demo snapshot the README numbers come from; the ignore rule keeps
+  regenerated copies from churning the repo. Tests generate into temp
+  dirs and never overwrite the committed files.
+- **Can I run this on real meter data?**
+  The feature/model code only needs a timestamp and an aggregate
+  column for inference, but training needs per-appliance ground truth,
+  which real homes rarely have. That labeling gap is exactly why the
+  data here is synthetic but principled.
