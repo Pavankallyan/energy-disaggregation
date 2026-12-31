@@ -94,19 +94,27 @@ def test_add_features_preserves_input_columns():
 
 
 @pytest.fixture(scope="module")
-def small_dataset():
-    """3-day synthetic dataset + disaggregation with a 2-day train split."""
+def small_dataset(tmp_path_factory):
+    """3-day synthetic dataset + disaggregation with a 2-day train split.
+
+    Generated into a temp dir so the test run never overwrites the
+    committed 14-day data/energy.csv.
+    """
     monkey_TD = disaggregate.TRAIN_DAYS
     monkey_ND = generate_data.N_DAYS
+    monkey_DIR = generate_data.DATA_DIR
+    out_dir = tmp_path_factory.mktemp("energy")
     disaggregate.TRAIN_DAYS = 2
     generate_data.N_DAYS = 3
+    generate_data.DATA_DIR = str(out_dir)
     try:
         generate_data.generate()
-        df = pd.read_csv(os.path.join(DATA_DIR, "energy.csv"))
+        df = pd.read_csv(os.path.join(str(out_dir), "energy.csv"))
         yield df
     finally:
         disaggregate.TRAIN_DAYS = monkey_TD
         generate_data.N_DAYS = monkey_ND
+        generate_data.DATA_DIR = monkey_DIR
 
 
 @pytest.fixture(scope="module")
